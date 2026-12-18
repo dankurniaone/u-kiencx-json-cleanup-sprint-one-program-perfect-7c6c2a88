@@ -4,34 +4,24 @@ import os
 from pathlib import Path
 
 ENTRY = """\
-function cleanRecords(records) {
-  // One pass: the first record per id wins, later duplicates drop
-  // whatever they carry. Records stay whole, fields untouched.
-  const firstById = new Map();
-  for (const record of records) {
-    if (!firstById.has(record.id)) {
-      firstById.set(record.id, record);
-    }
-  }
+// First record per id wins; sort survivors by numeric id.
+// Stdlib only; stdout is exactly the JSON array.
+const fs = require('node:fs');
+const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 
-  // Compare, never subtract: negatives and large safe integers
-  // then order by numeric value, not as strings.
-  return [...firstById.values()].sort((a, b) => {
-    if (a.id < b.id) return -1;
-    if (a.id > b.id) return 1;
-    return 0;
-  });
+// One pass, one lookup per record: get() is undefined only for an
+// unseen id (stored values are objects). Records stay whole, so
+// all fields survive; later duplicates drop, whatever they carry.
+const firstById = new Map();
+for (const record of input) {
+  if (firstById.get(record.id) === undefined) firstById.set(record.id, record);
 }
 
-// Chunked stdin: a sync read can fail with EAGAIN on a large pipe,
-// and setEncoding keeps split multi-byte characters intact.
-const chunks = [];
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => chunks.push(chunk));
-process.stdin.on('end', () => {
-  const records = JSON.parse(chunks.join(''));
-  process.stdout.write(JSON.stringify(cleanRecords(records)));
-});
+// Direct comparison, not string order or subtraction: negatives
+// and large safe integers keep numeric order; [] stays [].
+const records = Array.from(firstById.values());
+records.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+process.stdout.write(JSON.stringify(records));
 """
 
 
