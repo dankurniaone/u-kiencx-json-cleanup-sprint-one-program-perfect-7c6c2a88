@@ -1,39 +1,34 @@
-"""Write the JSON cleanup program to /output/entry.txt."""
-
 import os
-from pathlib import Path
 
-ENTRY = """\
-// First record per id wins; sort survivors by numeric id.
-// Stdlib only; stdout is exactly the JSON array.
-const fs = require('node:fs');
-const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+ENTRY = """// Keep the first record per id, drop later duplicates, and
+// sort the survivors by ascending numeric id.
+const fs = require("node:fs");
+const records = JSON.parse(fs.readFileSync(0, "utf8"));
 
-// One pass, one lookup per record: get() is undefined only for an
-// unseen id (stored values are objects). Records stay whole, so
-// all fields survive; later duplicates drop, whatever they carry.
 const firstById = new Map();
-for (const record of input) {
-  if (firstById.get(record.id) === undefined) firstById.set(record.id, record);
+for (const record of records) {
+  if (!firstById.has(record.id)) firstById.set(record.id, record);
 }
 
-// Direct comparison, not string order or subtraction: negatives
-// and large safe integers keep numeric order; [] stays [].
-const records = Array.from(firstById.values());
-records.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-process.stdout.write(JSON.stringify(records));
+// Records are never rebuilt, so every field survives as read.
+// Direct comparison, not subtraction, keeps negative and large
+// safe-integer ids in true numeric order.
+const sorted = [...firstById.values()]
+  .sort((a, b) => (a.id > b.id) - (a.id < b.id));
+process.stdout.write(JSON.stringify(sorted));
 """
 
 
-def main() -> None:
-    output = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")) / "entry.txt"
-    try:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(ENTRY, encoding="utf-8")
-    except OSError:
-        fallback = Path("output/entry.txt")
-        fallback.parent.mkdir(parents=True, exist_ok=True)
-        fallback.write_text(ENTRY, encoding="utf-8")
+def main():
+    for folder in (os.environ.get("MAKEFUN_OUTPUT_DIR"), "/output", "output"):
+        if not folder:
+            continue
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "entry.txt"), "w", encoding="utf-8") as f:
+                f.write(ENTRY)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
